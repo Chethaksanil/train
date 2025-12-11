@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Training Capture App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+        body { 
+            font-family: Arial; 
+            padding: 0; 
+            margin: 0; 
+            background: #111; 
+            color: white; 
+            text-align: center;
+        }
+
+        #videoContainer {
+            position: relative;
+            width: 100%;
+            max-width: 420px;
+            margin: auto;
+        }
+
+        #video {
+            width: 100%;
+            border-radius: 10px;
+        }
+
+        /* Bounding Box Guide */
+        #bbox {
+            position: absolute;
+            top: 30%;
+            left: 15%;
+            width: 70%;
+            height: 40%;
+            border: 3px solid #00ff88;
+            border-radius: 6px;
+            box-shadow: 0 0 10px #00ff8855;
+            pointer-events: none;
+        }
+
+        button, select {
+            padding: 15px;
+            font-size: 18px;
+            margin-top: 12px;
+            width: 90%;
+            max-width: 420px;
+            border-radius: 8px;
+        }
+
+    </style>
+</head>
+
+<body>
+
+    <h2>Document Training Capture</h2>
+    <p>Align the embossed area inside the green box</p>
+
+    <label>Label:</label><br>
+    <select id="label">
+        <option value="original">Original</option>
+        <option value="fake">Fake</option>
+    </select>
+
+    <div id="videoContainer">
+        <video id="video" autoplay playsinline></video>
+        <div id="bbox"></div>
+    </div>
+
+    <button onclick="capturePhoto('A')">Capture Image A (Flash Full)</button>
+    <button onclick="capturePhoto('B')">Capture Image B (Flash Dim)</button>
+
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <script>
+        const video = document.getElementById("video");
+        const canvas = document.getElementById("canvas");
+
+        // Start rear camera with zoom support
+        navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: "environment",
+                width: { ideal: 1920 },
+                height: { ideal: 1080 },
+                zoom: { ideal: 2 } // auto zoom
+            }
+        })
+        .then(stream => {
+            video.srcObject = stream;
+
+            // Try applying maximum optical zoom available
+            const track = stream.getVideoTracks()[0];
+            const capabilities = track.getCapabilities();
+
+            if (capabilities.zoom) {
+                track.applyConstraints({ advanced: [{ zoom: capabilities.zoom.max }] });
+            }
+
+        })
+        .catch(err => alert("Camera error: " + err));
+
+
+
+        async function capturePhoto(type) {
+            const label = document.getElementById("label").value;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(video, 0, 0);
+
+            canvas.toBlob(async function(blob) {
+                let formData = new FormData();
+                formData.append("label", label);
+                formData.append("type", type);
+                formData.append("image", blob, "capture.jpg");
+
+                const res = await fetch(window.location.origin + "/upload", {
+                    method: "POST",
+                    body: formData
+                });
+
+                const data = await res.json();
+                alert("Uploaded: " + JSON.stringify(data));
+            }, "image/jpeg", 0.95);
+        }
+    </script>
+
+</body>
+</html>
